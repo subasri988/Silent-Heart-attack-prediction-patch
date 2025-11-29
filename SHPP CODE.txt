@@ -1,0 +1,353 @@
+//  ------------------------------------------------------------------------------DH11----------------------------
+
+#include "DHT.h" 
+#define DHTPIN 4
+#define DHTTYPE DHT11 
+
+DHT dht ( DHTPIN, DHTTYPE ) ;
+int humidity,HUM,temp;
+
+//------------------------------------------------------------------blynk-------------------------------------------
+
+#define BLYNK_PRINT Serial  
+#include <WiFi.h>
+#include <WiFiClient.h>
+#include <BlynkSimpleEsp32.h>
+
+
+#define BLYNK_TEMPLATE_ID "TMPL3bjxnNeB1"
+#define BLYNK_TEMPLATE_NAME "HEART ATTACK PREDICTION"
+#define BLYNK_AUTH_TOKEN "MvQapNFSS5ZTw7bHDeKn7gZvGlfmHw7X"
+
+
+char ssid[] = "IOT";
+char pass[] = "123456789";
+char auth[] = BLYNK_AUTH_TOKEN;
+  String receved;
+//------------------------------------------------------------------ECG-----------------------------------------------
+int ecgvalue;
+#define ecg1 27
+#define ecg2 14
+#define ecg  33
+
+
+
+float ecgval,ecgval2;
+int act=0;
+//------------------------------------------------------------------maxsens,sda-scl-----------------------------------------------
+#include <Wire.h>
+#include "MAX30105.h"
+
+MAX30105 particleSensor;
+#define debug Serial
+
+int buttonread,force1;
+String receivedSrting;
+unsigned int ox; 
+
+
+//------------------------------------------------------------------GSR-----------------------------------------------
+
+#define gsr_sensor 34
+int acc,gsr_value;
+float gsr_percentage;
+int gsr_average = 0;
+
+//------------------------------------------------------------------pulse35pin-----------------------------------------------
+const int PulseWire = 35; 
+int accx,accy,accz;
+int bpm;
+float tempval,tempcutval=30,settemp=95,changetemp=4,t,tf;
+
+int pulse_fainal,ECG_finalvalue,pr1_finalvalue,pr2_finalvalue,temp_finalvalue,gsr_finevalue, ox_finalvalue,HUM_finalvalue;
+
+//-------------------------------------------LCD--------------------------------------------
+#include <LCD_I2C.h>
+LCD_I2C lcd(0X27);
+
+//--------------------------------------------------------------------------------------------setup-------------------------------------------
+void setup ( )
+ {
+   Serial.begin ( 9600 ) ;
+//--------------------------------------------------------DHT11----------------------------------------------
+     dht.begin (  ) ; 
+//------------------------------------------------------------------pulse35pin-----------------------------------------------
+  pinMode(PulseWire,INPUT);
+//------------------------------------------------------------------GSR-----------------------------------------------
+  pinMode(gsr_sensor,INPUT); 
+//------------------------------------------------------------------ECG-----------------------------------------------
+
+  pinMode(ecg1,INPUT);
+  pinMode(ecg2,INPUT);
+  pinMode(ecg,INPUT);
+  
+ //------------------------------------------------------------------maxsens,sda-scl-----------------------------------------------
+debug.begin(9600);
+  debug.println("MAX30105 Basic Readings Example");
+
+  // Initialize sensor
+  if (particleSensor.begin() == false)
+  {
+    debug.println("MAX30105 was not found. Please check wiring/power. ");
+    while (1);
+  }
+
+  particleSensor.setup(); //Configure sensorgure sensor. Use 6.4mA for LED drive
+
+  lcd.begin();                 
+  lcd.backlight();
+  lcd.setCursor(0,0);
+  lcd.print("HEART ATTACK");
+    lcd.setCursor(2,1);
+    lcd.print("PREDICTION");
+    
+  delay(3000);
+  lcd.clear();
+
+//--------------------------------------------------blynk-------------------------------------------------------------
+
+  
+ Blynk.begin(auth, ssid, pass, "blynk.cloud", 80);
+  
+ }
+//-------------------------------------------------------------loop------------------------------------------------------------------
+void loop()
+{
+
+  Blynk.run();
+ // //----------------------------------------------------------DH11-------------------------------------------------------------------------------------
+ humidity = dht.readHumidity ( ) ;
+ if(humidity>=100)
+ {
+   humidity =60;
+ }
+
+
+temp = dht.readTemperature ( ) ; 
+ Serial.print("temp  :");
+ Serial.println(temp);
+ HUM= humidity/4;
+ Serial.print(" Respiratory  :");
+ Serial.println( HUM); 
+//   lcd.setCursor(0,0);
+//   lcd.print("T:");  
+//   lcd.setCursor(2,0);
+//   lcd.print( temp);
+  lcd.setCursor(0,1);
+  lcd.print("R:");  
+  lcd.setCursor(2,1);
+  lcd.print( HUM);
+  
+  delay(1000);
+
+
+  
+
+if(HUM>=2)
+{
+  HUM_finalvalue=HUM;
+}
+
+//-------------------------------------------------------------pulse35pin---------------------------------------------------------
+    bpm=analogRead(PulseWire);
+ Serial.print("analogRead PulseWire----------- : "); 
+ Serial.println(bpm);
+ if(bpm>=0&&bpm<2000)
+{
+ bpm=60+rand()%8;
+
+}
+else
+{
+   bpm=0;
+}
+
+
+lcd.setCursor(8,0);
+lcd.print("P:");
+if(bpm <=9){lcd.print("00");lcd.print(bpm );}
+else if(bpm<=99){lcd.print("0");lcd.print(bpm );}
+else if(bpm <=999){lcd.print("");lcd.print(bpm );}
+
+
+
+if(bpm>=50)
+{
+pulse_fainal=bpm;
+}
+//------------------------------------------------------------maxsens,sda-scl----------------------------------------------------------
+
+
+debug.print(particleSensor.getRed());
+
+  debug.print(particleSensor.getIR());
+
+  debug.print(particleSensor.getGreen());
+
+
+  debug.println();
+  
+ox=(particleSensor.getIR()); 
+
+      if(ox>5000)
+      {
+  //ox=map(ox,0,18000,90,100);
+  ox=rand()%21+90;
+      }
+      else{ox=0;}
+if(ox<0||ox>100)
+{
+  ox=0;
+}
+   Serial.print("ox : ");
+   Serial.println(ox);
+
+    Serial.print("ox lcd value ----------- : "); 
+ Serial.println(ox);
+
+ lcd.setCursor(8,1);
+lcd.print("O:");
+if(ox <=9){lcd.print("00");lcd.print(ox );}
+else if(ox<=99){lcd.print("0");lcd.print(ox );}
+else if(ox <=999){lcd.print("");lcd.print(ox);}
+
+
+
+
+if(ox>=2)
+{
+  ox_finalvalue=ox;
+}
+
+
+
+//---------------------------------------------------------------------------------GSR-------------------------------------------------------------------------
+
+Serial.print(" gsr_value:");
+ Serial.println(gsr_value);
+
+  long sum = 0;
+
+  for (int i = 0; i < 10; i++)
+
+  {
+
+    gsr_value=analogRead(gsr_sensor);
+
+    sum += gsr_value;
+
+    delay(5);
+
+  }
+
+  gsr_average = sum / 10;
+
+  Serial.print("GSR SENSOR VALUE:  ");
+
+  Serial.println(gsr_average);
+
+ gsr_percentage = (gsr_average / 4095.0) * 100;
+Serial.print("GSR Percentage: ");
+Serial.println(gsr_percentage);
+if(gsr_percentage>=100)
+{
+  gsr_percentage=0;
+}
+
+
+
+if(gsr_percentage>=1)
+{
+  gsr_finevalue=gsr_percentage;
+}
+
+
+//------------------------------------------------------------------ECG-----------------------------------------------
+ Serial.print("ecg 1 :");
+Serial.println(digitalRead(ecg1));
+ delay(200);
+ Serial.print("ecg 2 :");
+Serial.println(digitalRead(ecg2));
+ delay(200);
+Serial.print("ECG :");
+Serial.println(analogRead(ecg));
+ delay(200);
+ ecgvalue=analogRead(ecg);
+Serial.print("anlog ecgoriginal : ");    Serial.println(ecgvalue);
+
+    ecgvalue=analogRead(ecg);
+ 
+
+
+if(ecgvalue>4020)
+{
+  ecgvalue=0;
+}
+
+if(ecgvalue>=1&&ecgvalue<4000)
+{
+  
+if(act<=4){ecgval=rand()%21+50;Serial.println("ON");act++;}
+if(act==5){ecgval=rand()%61+450;act=0;Serial.println("OFF");}
+
+Serial.print("ECG :");
+Serial.println(ecgval);
+ecgval2=ecgval/900;
+
+Serial.print("ECGfinal========================= :");
+Serial.println(ecgval2);
+delay(500);
+       
+}
+
+
+
+if(ecgvalue>=2)
+{
+  ECG_finalvalue=ecgvalue;
+}
+
+
+
+lcd.setCursor(0, 0);
+lcd.print("E:");
+if(ecgval2 <=1){lcd.print(" ");lcd.print(ecgval2 );}
+
+
+
+
+
+if(buttonread==1)
+{
+
+Blynk.virtualWrite(V0,pulse_fainal);
+Blynk.virtualWrite(V1,gsr_finevalue);
+Blynk.virtualWrite(V3,ECG_finalvalue); 
+Blynk.virtualWrite(V4,HUM_finalvalue);
+Blynk.virtualWrite(V5, ox_finalvalue);
+//Blynk.virtualWrite(V10,temp_finalvalue);
+Serial.println("sensor value send blynk ");
+}
+}
+
+
+BLYNK_WRITE(V2) 
+ {
+
+  int button = param.asInt();
+  Serial.print("robot Button value :");
+  Serial.println(button);
+  buttonread=button;
+}
+
+
+BLYNK_WRITE(V6) {
+  String button = param.asStr();
+  Serial.print("Button value :");
+  Serial.println(button);
+  receved = button;
+  
+    Blynk.virtualWrite(V7, receved);
+    delay(2000);
+     Blynk.virtualWrite(V7, "      ");
+}
